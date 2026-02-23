@@ -93,6 +93,51 @@
     border-color: #4f4 !important; background: #1a2a1a !important;
     box-shadow: 0 0 12px rgba(68, 255, 68, 0.3);
   }
+
+  /* === Blender Compact UI === */
+  .song-identity {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 12px; font-size: 14px;
+  }
+  .song-identity .song-name { font-style: italic; font-size: 18px; font-weight: 600; color: #eee; }
+  .song-identity .song-bpm { color: #888; font-size: 13px; }
+  .song-identity .badge-blended {
+    background: #333; color: #aaa; font-size: 10px; font-weight: 600;
+    padding: 2px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 1px;
+  }
+
+  .blender-layout { display: flex; gap: 16px; width: 100%; max-width: 800px; margin-bottom: 24px; }
+
+  .density-ladder {
+    width: 52px; display: flex; flex-direction: column-reverse; gap: 4px;
+  }
+  .density-step {
+    width: 52px; height: 40px; border-radius: 6px; border: 1px solid #333;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: #555; cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    user-select: none;
+  }
+  .density-step.filled { background: #1a2a1a; color: #4a4; border-color: #4a4; }
+  .density-step.current { background: #1a3a1a; color: #4f4; border-color: #4f4; box-shadow: 0 0 8px rgba(68,255,68,0.15); }
+  .density-step:hover { border-color: #666; }
+
+  .category-grid {
+    flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  }
+  .cat-card {
+    background: #1a1a1a; border: 1px solid #333; border-radius: 8px;
+    padding: 10px 8px; text-align: center; transition: opacity 0.2s, border-color 0.2s;
+    position: relative;
+  }
+  .cat-card.active { border-left: 3px solid; opacity: 1; }
+  .cat-card.muted { opacity: 0.25; }
+  .cat-card.oneshot { border-style: dashed; }
+  .cat-card .cat-label { font-size: 12px; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
+  .cat-card .cat-count { font-size: 10px; color: #888; }
+  .cat-card .variant-dots { display: flex; gap: 3px; justify-content: center; margin-top: 4px; }
+  .cat-card .variant-dots .dot { width: 6px; height: 6px; border-radius: 50%; background: #444; }
+  .cat-card .variant-dots .dot.active { background: #4f4; }
 </style>
 </head>
 <body>
@@ -184,10 +229,13 @@ function teardownSamples() {
   loops.length = SYNTH_TRACK_COUNT;
 
   sampleCategories = {};
+  blenderMode = false;
 
   // Clear UI
   document.getElementById("tracks").innerHTML = "";
   document.getElementById("gesture-buttons").innerHTML = "";
+  // Reset perf-name to plain text (blender mode replaces it with song-identity bar)
+  document.getElementById("perf-name").innerHTML = "";
 }
 
 async function loadPerformance(perfFile) {
@@ -260,6 +308,8 @@ async function loadPerformance(perfFile) {
   log(`loaded: ${perfConfig.name} (v${perfConfig.version}) — ${sampleTracks.length} sample track(s)`, "action");
   initState();
   buildGestureButtons();
+  blenderMode = isBlenderMode();
+  if (blenderMode) buildBlenderUI();
   updateUI();
 }
 
@@ -829,6 +879,157 @@ function buildGestureButtons() {
   }
 }
 
+// =============================================================================
+// BLENDER COMPACT UI
+// =============================================================================
+
+const CATEGORY_META = {
+  foundation:   { abbr: "FND",  color: "#f90" },
+  groove:       { abbr: "GRV",  color: "#fa0" },
+  bass:         { abbr: "BASS", color: "#4af" },
+  harmonic_bed: { abbr: "H.BD", color: "#af4" },
+  hook:         { abbr: "HOOK", color: "#f4a" },
+  texture:      { abbr: "TEXT", color: "#8af" },
+  accent:       { abbr: "ACNT", color: "#f84" }
+};
+
+const DENSITY_STEPS = [
+  { abbr: "B", name: "Bare" },
+  { abbr: "S", name: "Skeletal" },
+  { abbr: "G", name: "Groove" },
+  { abbr: "F", name: "Full" },
+  { abbr: "P", name: "Peak" }
+];
+
+const ONESHOT_CATEGORIES = new Set(["hook", "accent"]);
+const VARIANT_CATEGORIES = new Set(["bass", "harmonic_bed"]);
+
+let blenderMode = false;
+
+function isBlenderMode() {
+  return Object.keys(sampleCategories).length > 0;
+}
+
+function buildBlenderUI() {
+  blenderMode = isBlenderMode();
+  if (!blenderMode) return;
+
+  const container = document.getElementById("tracks");
+  container.innerHTML = "";
+
+  // Song identity bar (replaces perf-name)
+  const perfNameEl = document.getElementById("perf-name");
+  const songName = (perfConfig && perfConfig.name) || "";
+  const bpm = perfBpm || 120;
+  perfNameEl.innerHTML = "";
+  const bar = document.createElement("div");
+  bar.className = "song-identity";
+  bar.innerHTML = `
+    <span class="song-name">${songName}</span>
+    <span class="song-bpm">${bpm} BPM</span>
+    <span class="badge-blended">Blended</span>
+  `;
+  perfNameEl.appendChild(bar);
+
+  // Build blender layout
+  const layout = document.createElement("div");
+  layout.className = "blender-layout";
+  layout.id = "blender-layout";
+
+  // Density ladder
+  const ladder = document.createElement("div");
+  ladder.className = "density-ladder";
+  ladder.id = "density-ladder";
+  const stepCount = Math.min(DENSITY_STEPS.length, scenes.length);
+  for (let i = 0; i < stepCount; i++) {
+    const step = document.createElement("div");
+    step.className = "density-step";
+    step.id = `density-${i}`;
+    step.textContent = DENSITY_STEPS[i].abbr;
+    step.title = DENSITY_STEPS[i].name;
+    step.addEventListener("click", () => applyScene(i));
+    ladder.appendChild(step);
+  }
+  layout.appendChild(ladder);
+
+  // Category grid
+  const grid = document.createElement("div");
+  grid.className = "category-grid";
+  grid.id = "category-grid";
+  const catOrder = ["foundation", "groove", "bass", "harmonic_bed", "hook", "texture", "accent"];
+  for (const cat of catOrder) {
+    const indices = sampleCategories[cat];
+    if (!indices || indices.length === 0) continue;
+    const meta = CATEGORY_META[cat] || { abbr: cat.toUpperCase().slice(0,4), color: "#aaa" };
+    const card = document.createElement("div");
+    card.className = "cat-card";
+    card.id = `cat-${cat}`;
+    card.dataset.category = cat;
+    if (ONESHOT_CATEGORIES.has(cat)) card.classList.add("oneshot");
+
+    let dotsHtml = "";
+    if (VARIANT_CATEGORIES.has(cat) && indices.length > 1) {
+      dotsHtml = `<div class="variant-dots">${indices.map((_, j) => `<div class="dot" id="vdot-${cat}-${j}"></div>`).join("")}</div>`;
+    }
+
+    card.innerHTML = `
+      <div class="cat-label" style="color:${meta.color}">${meta.abbr}</div>
+      <div class="cat-count">${indices.length} track${indices.length > 1 ? "s" : ""}</div>
+      ${dotsHtml}
+    `;
+    grid.appendChild(card);
+  }
+  layout.appendChild(grid);
+  container.appendChild(layout);
+}
+
+function updateBlenderUI() {
+  if (!blenderMode) return;
+
+  // Update density ladder
+  const stepCount = Math.min(DENSITY_STEPS.length, scenes.length);
+  for (let i = 0; i < stepCount; i++) {
+    const el = document.getElementById(`density-${i}`);
+    if (!el) continue;
+    el.className = "density-step";
+    if (i <= currentScene) el.classList.add("filled");
+    if (i === currentScene) el.classList.add("current");
+  }
+
+  // Update category cards
+  const catOrder = ["foundation", "groove", "bass", "harmonic_bed", "hook", "texture", "accent"];
+  for (const cat of catOrder) {
+    const card = document.getElementById(`cat-${cat}`);
+    if (!card) continue;
+    const indices = sampleCategories[cat] || [];
+    const meta = CATEGORY_META[cat] || { color: "#aaa" };
+
+    // Determine if category is active: at least one track unmuted
+    const anyActive = indices.some(idx => idx < channels.length && !channels[idx].mute);
+
+    card.className = "cat-card";
+    if (ONESHOT_CATEGORIES.has(cat)) card.classList.add("oneshot");
+    if (anyActive) {
+      card.classList.add("active");
+      card.style.borderLeftColor = meta.color;
+    } else {
+      card.classList.add("muted");
+      card.style.borderLeftColor = "";
+    }
+
+    // Update variant dots
+    if (VARIANT_CATEGORIES.has(cat) && indices.length > 1) {
+      const activeIdx = variantState[cat] || 0;
+      indices.forEach((_, j) => {
+        const dot = document.getElementById(`vdot-${cat}-${j}`);
+        if (dot) {
+          dot.className = j === activeIdx ? "dot active" : "dot";
+        }
+      });
+    }
+  }
+}
+
 function triggerGestureButton(num) {
   const addr = `/gesture/${num}`;
   flashGestureButton(num);
@@ -1068,45 +1269,33 @@ function _buildTrackCard(def, i) {
 }
 
 function updateUI() {
-  // Track cards — rebuild if count changed
   const container = document.getElementById("tracks");
-  if (container.children.length !== trackDefs.length) {
-    container.innerHTML = "";
-    // Group by category if categories exist
-    const hasCats = Object.keys(sampleCategories).length > 0;
-    if (hasCats) {
-      // Show synth tracks first (if any)
-      for (let i = 0; i < SYNTH_TRACK_COUNT && i < trackDefs.length; i++) {
-        container.appendChild(_buildTrackCard(trackDefs[i], i));
-      }
-      // Show sample tracks grouped by category
-      const catOrder = ["foundation", "groove", "bass", "harmonic_bed", "hook", "texture", "accent"];
-      for (const cat of catOrder) {
-        const indices = sampleCategories[cat];
-        if (!indices || indices.length === 0) continue;
-        const header = document.createElement("div");
-        header.style.cssText = "grid-column:1/-1; font-size:11px; color:#888; text-transform:uppercase; letter-spacing:1px; margin-top:8px; border-bottom:1px solid #333; padding-bottom:4px;";
-        header.textContent = `${cat.replace("_", " ")} (${indices.length})`;
-        container.appendChild(header);
-        for (const idx of indices) {
-          container.appendChild(_buildTrackCard(trackDefs[idx], idx));
-        }
-      }
-    } else {
+
+  if (blenderMode) {
+    // In blender mode, only rebuild if the layout is missing
+    if (!document.getElementById("blender-layout")) {
+      buildBlenderUI();
+    }
+    updateBlenderUI();
+  } else {
+    // Original track card view for synth-only configs
+    if (container.children.length !== trackDefs.length) {
+      container.innerHTML = "";
       trackDefs.forEach((def, i) => {
         container.appendChild(_buildTrackCard(def, i));
       });
     }
-  }
 
-  trackDefs.forEach((def, i) => {
-    const el = document.getElementById(`track-${i}`);
-    const vol = getVolume(i);
-    el.className = channels[i].mute ? "track muted" : "track";
-    document.getElementById(`meter-${i}`).style.width = `${vol * 100}%`;
-    document.getElementById(`vol-${i}`).textContent =
-      channels[i].mute ? "MUTED" : `${Math.round(vol * 100)}%`;
-  });
+    trackDefs.forEach((def, i) => {
+      const el = document.getElementById(`track-${i}`);
+      if (!el) return;
+      const vol = getVolume(i);
+      el.className = channels[i].mute ? "track muted" : "track";
+      document.getElementById(`meter-${i}`).style.width = `${vol * 100}%`;
+      document.getElementById(`vol-${i}`).textContent =
+        channels[i].mute ? "MUTED" : `${Math.round(vol * 100)}%`;
+    });
+  }
 
   // Status bar
   document.getElementById("scene-val").textContent =
@@ -1167,7 +1356,10 @@ async function switchPerformance() {
   teardownSamples();
   // Reload with new config
   await loadPerformance(file);
-  document.getElementById("perf-name").textContent = perfConfig.name || file;
+  // In blender mode, buildBlenderUI already set up the song identity bar
+  if (!blenderMode) {
+    document.getElementById("perf-name").textContent = perfConfig.name || file;
+  }
 }
 
 // Boot: load perf list, load default config, connect
