@@ -55,153 +55,19 @@ This is an emerging language for describing reactive musical behavior. Future di
 
 ## Action Vocabulary
 
-Actions are the contract between performance config and runtime. Current vocabulary:
-
-| Action | Args | Description |
-|--------|------|-------------|
-| `start_playing` | — | Begin transport |
-| `stop_playing` | — | Stop transport |
-| `fire_scene` | `scene` | Jump to scene by index |
-| `fire_next_scene` | — | Advance to next scene |
-| `mute_track` | `track` | Mute a track |
-| `unmute_track` | `track` | Unmute a track |
-| `timed_unmute` | `track`, `duration` | Unmute temporarily |
-| `emphasis_track` | `track`, `boost`, `duration` | Temporary volume boost |
-| `hush_master` | `drop`, `duration` | Temporary master volume dip |
-| `filter_sweep` | `freq`, `duration` | Sweep master filter to target Hz |
-| `breakdown` | `duration` | Kill kick+perc, drench in reverb, sweep down |
-| `reverb_throw` | `track`, `duration` | Momentarily drench track in reverb |
-| `bass_drop` | — | Silence → kick+bass slam back |
-| `tempo_shift` | `bpm`, `duration` | Temporary BPM change |
-| `trigger_sample` | `track` | Play a one-shot sample track |
-| `scene_up` | — | Advance one density layer toward Peak |
-| `scene_down` | — | Retreat one density layer toward Bare |
-| `trigger_hook` | — | Play random hook category sample |
-| `trigger_accent` | — | Play random accent category sample |
-| `swap_variant` | — | Cycle bass or harmonic_bed variant |
-
-New runtimes (Max4Live, etc.) implement this same vocabulary using their native tools.
+See `docs/action-vocabulary.md` for the full action table. New actions must be documented there.
 
 ## Sample Tracks
 
-Sample tracks are declared in the performance config and created dynamically at load time. Audio files live in `samples/`.
-
-**Config format** (in `.perf.json` → `sample_tracks` array):
-
-```json
-{
-  "name": "Foundation 1",
-  "file": "foundation-01.wav",
-  "color": "#f90",
-  "category": "foundation",
-  "volume": -6,
-  "sends": { "reverb": -14, "delay": -18 },
-  "mode": "loop",
-  "interval": "1m",
-  "muted_in_scenes": [0, 1]
-}
-```
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `name` | yes | Display name in UI |
-| `file` | yes | Filename in `samples/` directory |
-| `color` | no | UI color (default: #aaa) |
-| `category` | no | Musical primitive category (foundation, groove, bass, etc.) |
-| `volume` | no | Channel volume in dB (default: -6) |
-| `sends` | no | `{ "reverb": dB, "delay": dB }` send levels |
-| `mode` | yes | `"loop"` (transport-synced repeat) or `"oneshot"` (action-triggered) |
-| `interval` | loop only | Tone.js time value for loop interval (e.g., `"2m"`, `"1m"`, `"4n"`) |
-| `muted_in_scenes` | no | Array of scene indices where this track is muted |
-
-**Track indexing:** Synth tracks occupy indices 0–5, sample tracks start at 6+. All existing actions (mute, unmute, emphasis, reverb throw, etc.) work on sample tracks by index.
-
-**Test samples:** Generate with `node tools/generate-test-samples.js`. Creates synthetic WAV files in `samples/`.
+See `docs/sample-tracks.md` for config format, field reference, and track indexing.
 
 ## The Blender
 
-Python CLI tool that turns any song into a performable remix. Takes a song, separates stems via Demucs, slices at bar boundaries, selects 12-18 curated samples across 7 musical primitive categories, and generates a complete `.perf.json`.
+Python CLI tool that turns any song into a performable remix (stem separation, bar-aligned slicing, 7-category primitive selection). See `docs/blender.md` for full documentation.
 
 ```bash
-# Zero-config usage (needs .venv with deps)
 .venv/bin/python -m blender ~/Music/my-song.wav
-
-# Power user
-.venv/bin/python -m blender song.wav --bpm 120 --stems drums,bass,vocals --verbose
 ```
-
-**Input format:** WAV recommended. M4A/MP3 may work but WAV avoids codec issues with Demucs. Convert with `ffmpeg -i song.m4a song.wav`.
-
-**Pipeline (v2):** Song → Demucs (stem separation) → Bar boundary detection (librosa beat tracking) → Bar-aligned slicing → 7-category primitive selection → .perf.json
-
-### 7 Musical Primitive Categories
-
-Instead of dumping hundreds of raw slices, the Blender selects the best representatives for each musical role:
-
-| Category | What | Count | Mode | Source |
-|----------|------|-------|------|--------|
-| **foundation** | Rhythmic anchor (kick patterns) | 1-2 | loop | drums: highest energy bars |
-| **groove** | Secondary rhythm (hats, shakers) | 1-2 | loop | drums: highest spectral centroid |
-| **bass** | Distinct bass phrases | 2-3 | loop | bass: spectrally diverse selection |
-| **harmonic_bed** | Chord/harmony backbone | 1-2 | loop | other: longest bars |
-| **hook** | Most recognizable fragment | 1-2 | oneshot | vocals: highest energy |
-| **texture** | Atmospheric, ambient | 1-2 | loop | all: lowest energy |
-| **accent** | Short punchy moments | 3-5 | oneshot | all: highest energy/duration ratio |
-
-**Total: 12-18 samples per song.** A dancer can mentally model this many things.
-
-### 5 Density-Layer Scenes
-
-Scenes control which categories are active. Start sparse, build UP:
-
-| Scene | Name | Active Categories |
-|-------|------|-------------------|
-| 0 | Bare | texture |
-| 1 | Skeletal | texture, harmonic_bed |
-| 2 | Groove | foundation, groove, bass |
-| 3 | Full | foundation, groove, bass, harmonic_bed |
-| 4 | Peak | foundation, groove, bass, harmonic_bed, texture |
-
-**Hook and accent are NEVER scene-controlled** — always gesture-triggered via `trigger_hook` and `trigger_accent` actions.
-
-**Starting scene: 1 (Skeletal)**
-
-### Blender-Specific Actions
-
-| Action | Description |
-|--------|-------------|
-| `scene_up` | Advance one density layer toward Peak |
-| `scene_down` | Retreat one density layer toward Bare |
-| `trigger_hook` | Play random hook sample |
-| `trigger_accent` | Play random accent sample |
-| `swap_variant` | Cycle to next bass or harmonic_bed variant |
-
-### File Structure
-
-```
-blender/
-├── __init__.py          # Package
-├── __main__.py          # CLI entry: python -m blender song.wav
-├── pipeline.py          # Orchestrates all stages
-├── separator.py         # Demucs stem separation
-├── detector.py          # BPM + bar boundary detection (librosa)
-├── slicer.py            # Bar-aligned slicing with energy/centroid analysis
-├── categorizer.py       # 7-category musical primitive selection
-├── config_generator.py  # v2 perf.json: density scenes, category intents
-├── defaults.py          # Category limits, modes, colors, scene templates
-└── requirements.txt     # Python dependencies
-```
-
-**Dependencies:** `pip install -r blender/requirements.txt` (demucs, librosa, soundfile, numpy). Use a venv: `.venv/bin/python`.
-
-**Loading a blended song:** Select from the dropdown at http://localhost:8080 and click Load. The server lists all `.perf.json` files via `/perf-list`.
-
-### Operational Learnings
-
-- **WAV input required.** Demucs can fail silently on m4a. Always convert with ffmpeg first.
-- **Bar-aligned > onset-based.** Onset detection on melodic content (piano, vocals) produces thousands of micro-slices. Bar-aligned slicing produces musically useful loops.
-- **Teardown matters.** When switching configs, all Tone.js audio nodes (players, channels, sends, loops) must be disposed before loading new ones. The `teardownSamples()` function handles this.
-- **Category indices in perf.json.** The `category_indices` field maps category names to track indices, enabling `trigger_hook`/`trigger_accent`/`swap_variant` to work without hardcoded indices.
 
 ## Architecture
 
