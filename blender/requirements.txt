@@ -1,4 +1,0 @@
-demucs
-librosa
-soundfile
-numpy

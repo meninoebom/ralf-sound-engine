@@ -63,11 +63,14 @@ See `docs/sample-tracks.md` for config format, field reference, and track indexi
 
 ## The Blender
 
-Python CLI tool that turns any song into a performable remix (stem separation, bar-aligned slicing, 7-category primitive selection). See `docs/blender.md` for full documentation.
+Python CLI tool that turns any song into a performable remix (stem separation, bar-aligned slicing, 7-category primitive selection). It lives in its own repo: [ralf-blender](https://github.com/meninoebom/ralf-blender), locally at `../blender/`. It outputs a minimal runtime-agnostic `.perf.json`; layer on this engine's reactive wiring (gestures, streams, stacks, intents, signals) with the enrichment script:
 
 ```bash
-.venv/bin/python -m blender ~/Music/my-song.wav
+blender ~/Music/my-song.wav          # in the ralf-blender repo
+python3 tools/enrich-perf-config.py my-song.perf.json
 ```
+
+See `docs/blender.md` for full documentation.
 
 ## Architecture
 
@@ -75,9 +78,8 @@ Python CLI tool that turns any song into a performable remix (stem separation, b
 server.js                — Node.js: HTTP server + OSC→WebSocket bridge + sample serving
 index.html               — Browser: Tone.js audio engine + UI
 soulful-house.perf.json  — Performance config (portable, runtime-agnostic)
-samples/                 — Audio sample files (wav, mp3, ogg, aac, flac)
-blender/                 — Python CLI: song → stems → samples → .perf.json
-tools/                   — Development utilities (sample generation, etc.)
+samples/                 — Audio sample files (wav, mp3, ogg, aac, flac; gitignored)
+tools/                   — Development utilities (sample generation, config enrichment)
 docs/roadmap.md          — Project roadmap and future directions
 ```
 

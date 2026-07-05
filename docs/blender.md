@@ -1,14 +1,22 @@
 # The Blender
 
-Python CLI tool that turns any song into a performable remix. Takes a song, separates stems via Demucs, slices at bar boundaries, selects 12-18 curated samples across 7 musical primitive categories, and generates a complete `.perf.json`.
+Python CLI tool that turns any song into a performable remix. Takes a song, separates stems via Demucs, slices at bar boundaries, selects 12-18 curated samples across 7 musical primitive categories, and generates a `.perf.json`.
+
+**The Blender lives in its own repo:** [ralf-blender](https://github.com/meninoebom/ralf-blender), locally at `../blender/`. It is the canonical implementation; this engine consumes its output. (Song Space's backend runs a cloud port of the same pipeline via Replicate.)
 
 ```bash
-# Zero-config usage (needs .venv with deps)
-.venv/bin/python -m blender ~/Music/my-song.wav
-
-# Power user
-.venv/bin/python -m blender song.wav --bpm 120 --stems drums,bass,vocals --verbose
+# In the ralf-blender repo (pip install -e .)
+blender ~/Music/my-song.wav
+blender song.wav --bpm 120 --stems drums,bass --verbose
 ```
+
+**Enrichment step:** the Blender outputs a minimal, runtime-agnostic config (sample_tracks, scenes, category_indices, starting_scene). To wire it into this engine's four-system reactive layer, run:
+
+```bash
+python3 tools/enrich-perf-config.py my-song.perf.json
+```
+
+This adds the gestures/streams/stacks/intents/signals scaffold, building trigger pools from `category_indices`. The enrichment is verified to reproduce the original embedded generator's output exactly.
 
 **Input format:** WAV recommended. M4A/MP3 may work but WAV avoids codec issues with Demucs. Convert with `ffmpeg -i song.m4a song.wav`.
 
@@ -58,21 +66,7 @@ Scenes control which categories are active. Start sparse, build UP:
 
 ## File Structure
 
-```
-blender/
-├── __init__.py          # Package
-├── __main__.py          # CLI entry: python -m blender song.wav
-├── pipeline.py          # Orchestrates all stages
-├── separator.py         # Demucs stem separation
-├── detector.py          # BPM + bar boundary detection (librosa)
-├── slicer.py            # Bar-aligned slicing with energy/centroid analysis
-├── categorizer.py       # 7-category musical primitive selection
-├── config_generator.py  # v2 perf.json: density scenes, category intents
-├── defaults.py          # Category limits, modes, colors, scene templates
-└── requirements.txt     # Python dependencies
-```
-
-**Dependencies:** `pip install -r blender/requirements.txt` (demucs, librosa, soundfile, numpy). Use a venv: `.venv/bin/python`.
+See the [ralf-blender repo](https://github.com/meninoebom/ralf-blender) for pipeline internals (separator, detector, slicer, categorizer, config generator). In this repo, `tools/enrich-perf-config.py` holds the engine-specific reactive scaffold.
 
 **Loading a blended song:** Select from the dropdown at http://localhost:8080 and click Load. The server lists all `.perf.json` files via `/perf-list`.
 
