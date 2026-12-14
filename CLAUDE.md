@@ -83,10 +83,6 @@ tools/                   — Development utilities (sample generation, config en
 docs/roadmap.md          — Project roadmap and future directions
 ```
 
-## Current Demo: Soulful House (120 BPM, C minor)
-
-Six synth tracks: Kick, Hats, Sub Bass, Chords (Rhodes-ish), Pad, Perc (congas/claps). Two sample tracks: Break (loop), Hit (one-shot). Three gesture mappings: pull-back (energy down), push (energy up), structure shift. Six scenes from Intro through Peak to Drop. Swing at 0.2 on 16ths.
-
 ## Quick Start
 
 ```bash
@@ -124,7 +120,7 @@ Use judgment to plan appropriately for the task:
 
 - Keep performance config strictly as data (no functions in JSON)
 - Action names should be descriptive verbs: `mute_track`, not `mt`
-- New actions must be documented in the Action Vocabulary table above
+- New actions must be documented in `docs/action-vocabulary.md`
 
 ## After Completing Work
 
